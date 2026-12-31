@@ -31,7 +31,7 @@ for combo in "8 300 100" "16 300 180" "16 600 180" "24 600 180" "16 1000 180"; d
   tag="c$1-p$2-s$3"
   echo "== $tag"
   adb shell am force-stop "$PKG"
-  adb shell "rm -f /data/data/$PKG/files/engine-log.jsonl"
+  adb logcat -c
   prefs "$1" "$2" "$3"
   adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
   sleep 25          # let the checkpoint copy/load, as a first run would
@@ -41,6 +41,6 @@ for combo in "8 300 100" "16 300 180" "16 600 180" "24 600 180" "16 1000 180"; d
   XY=$(python3 ci/tap.py "$OUT/$tag-ui.xml" "جرّب الصوت" --clickable 2>/dev/null)
   if [ -n "$XY" ]; then adb shell input tap $XY; else echo "  button not found"; fi
   sleep 20
-  adb shell "cat /data/data/$PKG/files/engine-log.jsonl" > "$OUT/$tag.jsonl" 2>/dev/null
+  adb logcat -d -s PhononLog:I | grep -o '{.*}' > "$OUT/$tag.jsonl" 2>/dev/null
   echo "  log lines: $(wc -l < "$OUT/$tag.jsonl")"
 done
