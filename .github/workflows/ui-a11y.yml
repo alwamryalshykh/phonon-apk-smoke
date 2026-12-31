@@ -39,31 +39,14 @@ jobs:
             sleep 20
             adb shell uiautomator dump /sdcard/main.xml && adb pull /sdcard/main.xml out/main.xml
             adb exec-out screencap -p > out/main.png
-            python3 - <<'PY' > out/tap-settings.txt
-            import xml.etree.ElementTree as ET
-            root = ET.parse('out/main.xml').getroot()
-            for n in root.iter('node'):
-                label = (n.get('text') or '') + '|' + (n.get('content-desc') or '')
-                if 'الإعدادات' in label and n.get('clickable') == 'true':
-                    x1, y1, x2, y2 = [int(v) for v in n.get('bounds').replace('][', ',').strip('[]').split(',')]
-                    print((x1 + x2) // 2, (y1 + y2) // 2)
-                    break
-            PY
+            python3 ci/tap.py out/main.xml "الإعدادات" --clickable > out/tap-settings.txt
             read X Y < out/tap-settings.txt
             echo "tap settings at $X $Y"
             adb shell input tap "$X" "$Y"
             sleep 4
             adb shell uiautomator dump /sdcard/settings.xml && adb pull /sdcard/settings.xml out/settings.xml
             adb exec-out screencap -p > out/settings.png
-            python3 - <<'PY' > out/tap-increase.txt
-            import xml.etree.ElementTree as ET
-            root = ET.parse('out/settings.xml').getroot()
-            for n in root.iter('node'):
-                if 'زيادة السرعة' in (n.get('content-desc') or '') and n.get('clickable') == 'true':
-                    x1, y1, x2, y2 = [int(v) for v in n.get('bounds').replace('][', ',').strip('[]').split(',')]
-                    print((x1 + x2) // 2, (y1 + y2) // 2)
-                    break
-            PY
+            python3 ci/tap.py out/settings.xml "زيادة السرعة" --clickable > out/tap-increase.txt
             read X Y < out/tap-increase.txt
             echo "tap increase-rate at $X $Y"
             adb shell input tap "$X" "$Y"
