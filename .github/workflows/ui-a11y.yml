@@ -40,19 +40,15 @@ jobs:
             sleep 20
             adb shell uiautomator dump /sdcard/main.xml && adb pull /sdcard/main.xml out/main.xml
             adb exec-out screencap -p > out/main.png
-            python3 ci/tap.py out/main.xml "الإعدادات" --clickable > out/tap-settings.txt
-            read X Y < out/tap-settings.txt
-            echo "tap settings at $X $Y"
-            adb shell input tap "$X" "$Y"
+            python3 ci/tap.py out/main.xml "الإعدادات" --clickable | tee out/tap-settings.txt
+            adb shell input tap $(python3 ci/tap.py out/main.xml "الإعدادات" --clickable)
             sleep 4
             adb shell uiautomator dump /sdcard/settings.xml && adb pull /sdcard/settings.xml out/settings.xml
             adb exec-out screencap -p > out/settings.png
-            python3 ci/tap.py out/settings.xml "زيادة السرعة" --clickable > out/tap-increase.txt
-            read X Y < out/tap-increase.txt
-            echo "tap increase-rate at $X $Y"
-            adb shell input tap "$X" "$Y"
+            python3 ci/tap.py out/settings.xml "زيادة السرعة" --clickable | tee out/tap-increase.txt
+            adb shell input tap $(python3 ci/tap.py out/settings.xml "زيادة السرعة" --clickable)
             sleep 2
-            adb shell input tap "$X" "$Y"
+            adb shell input tap $(python3 ci/tap.py out/settings.xml "زيادة السرعة" --clickable)
             sleep 2
             adb shell uiautomator dump /sdcard/settings2.xml && adb pull /sdcard/settings2.xml out/settings2.xml
             adb exec-out screencap -p > out/settings2.png
