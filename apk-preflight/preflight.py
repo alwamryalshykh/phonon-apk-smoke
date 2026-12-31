@@ -462,7 +462,7 @@ def main(argv=None):
         if len(parts) == 3 and parts[0] == "lib" and n.endswith(".so"):
             libs.setdefault(parts[1], {})[parts[2]] = n
     if not libs:
-        r.fail("abi", "no lib/<abi>/*.so in the APK; any native call will fail at runtime")
+        r.ok("abi", "no native libraries at all: pure Java/Kotlin APK, installs on any ABI")
     else:
         r.info("abi", "ABIs in APK: %s" % ", ".join(sorted(libs)))
         r.facts["abis"] = sorted(libs)
