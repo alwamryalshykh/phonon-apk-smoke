@@ -11,7 +11,7 @@ on:
         required: true
 jobs:
   smoke:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -21,14 +21,17 @@ jobs:
         run: curl -fsSL "${{ inputs.apk_url }}" -o app.apk && ls -l app.apk
       - name: static preflight
         run: python3 apk-preflight/preflight.py app.apk --check-urls | tee preflight.txt || true
-      - name: enable KVM-ish acceleration on mac
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app || true
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - name: emulator + smoke
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: default
-          arch: arm64-v8a
+          arch: x86_64
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
