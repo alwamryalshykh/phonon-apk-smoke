@@ -1,0 +1,61 @@
+# .github/workflows/ui-a11y.yml
+# Installs an APK on an x86_64 emulator, opens the main screen, dumps the
+# accessibility tree, taps "الإعدادات", dumps the settings screen, presses
+# "زيادة" on the rate row twice and dumps again, with screenshots. The artifact
+# is the evidence that every control is a real, focusable, clickable node.
+name: ui-a11y
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Direct URL of the .apk to test (https)"
+        required: true
+jobs:
+  a11y:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch APK
+        run: curl -fsSL "${{ inputs.apk_url }}" -o app.apk && ls -l app.apk
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: emulator + accessibility dumps
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            mkdir -p out
+            adb install -r -g app.apk
+            adb shell am start -W -n ai.gradium.phonon.tts/.MainActivity
+            sleep 20
+            adb shell uiautomator dump /sdcard/main.xml && adb pull /sdcard/main.xml out/main.xml
+            adb exec-out screencap -p > out/main.png
+            python3 ci/tap.py out/main.xml "الإعدادات" --clickable | tee out/tap-settings.txt
+            adb shell input tap $(python3 ci/tap.py out/main.xml "الإعدادات" --clickable)
+            sleep 4
+            adb shell uiautomator dump /sdcard/settings.xml && adb pull /sdcard/settings.xml out/settings.xml
+            adb exec-out screencap -p > out/settings.png
+            python3 ci/tap.py out/settings.xml "زيادة السرعة" --clickable | tee out/tap-increase.txt
+            adb shell input tap $(python3 ci/tap.py out/settings.xml "زيادة السرعة" --clickable)
+            sleep 2
+            adb shell input tap $(python3 ci/tap.py out/settings.xml "زيادة السرعة" --clickable)
+            sleep 2
+            adb shell uiautomator dump /sdcard/settings2.xml && adb pull /sdcard/settings2.xml out/settings2.xml
+            adb exec-out screencap -p > out/settings2.png
+            adb logcat -d | grep -i "announce:" > out/announce.txt || true
+            adb shell dumpsys activity activities | grep -i mResumedActivity > out/resumed.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-a11y-evidence
+          path: out/**
