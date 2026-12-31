@@ -1,0 +1,80 @@
+# .github/workflows/ui-a11y.yml
+# Installs an APK on an x86_64 emulator, opens the main screen, dumps the
+# accessibility tree, taps "الإعدادات", dumps the settings screen, presses
+# "زيادة" on the rate row twice and dumps again, with screenshots. The artifact
+# is the evidence that every control is a real, focusable, clickable node.
+name: ui-a11y
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Direct URL of the .apk to test (https)"
+        required: true
+jobs:
+  a11y:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: fetch APK
+        run: curl -fsSL "${{ inputs.apk_url }}" -o app.apk && ls -l app.apk
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: emulator + accessibility dumps
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -x
+            mkdir -p out
+            adb install -r -g app.apk
+            adb shell am start -W -n ai.gradium.phonon.tts/.MainActivity
+            sleep 20
+            adb shell uiautomator dump /sdcard/main.xml && adb pull /sdcard/main.xml out/main.xml
+            adb exec-out screencap -p > out/main.png
+            python3 - <<'PY' > out/tap-settings.txt
+            import xml.etree.ElementTree as ET
+            root = ET.parse('out/main.xml').getroot()
+            for n in root.iter('node'):
+                label = (n.get('text') or '') + '|' + (n.get('content-desc') or '')
+                if 'الإعدادات' in label and n.get('clickable') == 'true':
+                    x1, y1, x2, y2 = [int(v) for v in n.get('bounds').replace('][', ',').strip('[]').split(',')]
+                    print((x1 + x2) // 2, (y1 + y2) // 2)
+                    break
+            PY
+            read X Y < out/tap-settings.txt
+            echo "tap settings at $X $Y"
+            adb shell input tap "$X" "$Y"
+            sleep 4
+            adb shell uiautomator dump /sdcard/settings.xml && adb pull /sdcard/settings.xml out/settings.xml
+            adb exec-out screencap -p > out/settings.png
+            python3 - <<'PY' > out/tap-increase.txt
+            import xml.etree.ElementTree as ET
+            root = ET.parse('out/settings.xml').getroot()
+            for n in root.iter('node'):
+                if 'زيادة السرعة' in (n.get('content-desc') or '') and n.get('clickable') == 'true':
+                    x1, y1, x2, y2 = [int(v) for v in n.get('bounds').replace('][', ',').strip('[]').split(',')]
+                    print((x1 + x2) // 2, (y1 + y2) // 2)
+                    break
+            PY
+            read X Y < out/tap-increase.txt
+            echo "tap increase-rate at $X $Y"
+            adb shell input tap "$X" "$Y"
+            sleep 2
+            adb shell input tap "$X" "$Y"
+            sleep 2
+            adb shell uiautomator dump /sdcard/settings2.xml && adb pull /sdcard/settings2.xml out/settings2.xml
+            adb exec-out screencap -p > out/settings2.png
+            adb shell dumpsys activity activities | grep -i mResumedActivity > out/resumed.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-a11y-evidence
+          path: out/**
