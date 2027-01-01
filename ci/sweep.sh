@@ -12,27 +12,29 @@ adb root >/dev/null 2>&1 || true
 sleep 2
 adb install -r -g "$APK" >/dev/null || { echo "install failed"; exit 1; }
 
-prefs() { # chunk prebuffer pause
+prefs() { # rate threads prebuffer chunk pause
   adb shell "mkdir -p /data/data/$PKG/shared_prefs && cat > /data/data/$PKG/shared_prefs/engine.xml" <<XML
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
-    <int name="chunk_tokens" value="$1" />
-    <int name="prebuffer_ms" value="$2" />
-    <int name="sentence_pause_ms" value="$3" />
-    <int name="rate" value="100" />
+    <int name="chunk_tokens" value="$4" />
+    <int name="prebuffer_ms" value="$3" />
+    <int name="sentence_pause_ms" value="$5" />
+    <int name="threads" value="$2" />
+    <int name="rate" value="$1" />
     <int name="pitch" value="100" />
     <int name="volume" value="100" />
 </map>
 XML
 }
 
-for combo in "8 300 100" "16 300 180" "16 600 180" "24 600 180" "16 1000 180"; do
+# rate threads prebuffer chunk pause
+for combo in "100 4 250 16 180" "110 4 250 16 180" "120 4 250 16 180" "130 4 250 16 180" "140 4 250 16 180" "150 4 250 16 180" "120 6 250 16 180" "120 8 250 16 180" "120 4 600 16 180"; do
   set -- $combo
-  tag="c$1-p$2-s$3"
+  tag="r$1-t$2-p$3-c$4"
   echo "== $tag"
   adb shell am force-stop "$PKG"
   adb logcat -c
-  prefs "$1" "$2" "$3"
+  prefs "$1" "$2" "$3" "$4" "$5"
   adb shell am start -W -n "$PKG/.MainActivity" >/dev/null
   sleep 75          # the checkpoint is copied out of the APK and loaded on the emulator
   # tap "جرّب الصوت": the first clickable node whose text is the button
